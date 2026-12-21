@@ -190,31 +190,76 @@ end
 
 function World:updateJoints(dt) self.joints:update(dt) end
 
-function World:checkCollisions(dt)
-  for _,b1 in ipairs(self.bodies) do
-    for _,p1 in ipairs(b1.primitives) do
-      for _,p2 in ipairs(self.primitives) do
-        for _,s1 in ipairs(p1.shapes) do
-          for _,s2 in ipairs(p2.shapes) do
-            local collide, dx,dy, px,py = s1:collidesWith(s2)
-            if collide then
-              self.resolver:addContact({b1,nil}, Vec(px,py), Vec(dx,dy), math.max(p1.restitution, p2.restitution), math.min(p1.friction, p2.friction))
-            end
-          end
-        end
+local function contactPoints(s1, s2, dx,dy, px,py)
+  local v1 = s1._type == 'polygon' and s1._polygon.vertices
+  local v2 = s2._type == 'polygon' and s2._polygon.vertices
+  if not (v1 and v2) then return {{Vec(px,py), Vec(dx,dy)}} end
+
+  local pen = sqrt(dx*dx + dy*dy)
+  if pen == 0 then return {} end
+  local nx, ny = dx/pen, dy/pen
+  local points = {}
+
+  local tx, ty = -ny, nx
+  local slop = 0.5
+
+  local function addPoint(x, y, depth)
+    for _,p in ipairs(points) do
+      local q = p[1]
+      if (q.x-x)^2 + (q.y-y)^2 < slop^2 then return end
+    end
+    table.insert(points, {Vec(x,y), depth*Vec(nx,ny)})
+  end
+
+  local function collect(verts, otherVerts, sign)
+    local deepest = -math.huge
+    for _,v in ipairs(verts) do
+      deepest = math.max(deepest, sign*(v.x*nx + v.y*ny))
+    end
+    local lo, hi = math.huge, -math.huge
+    for _,w in ipairs(otherVerts) do
+      local t = w.x*tx + w.y*ty
+      lo, hi = math.min(lo, t), math.max(hi, t)
+    end
+    for _,v in ipairs(verts) do
+      local depth = pen - (deepest - sign*(v.x*nx + v.y*ny))
+      local t = v.x*tx + v.y*ty
+      if depth > 0 and t >= lo - slop and t <= hi + slop then
+        addPoint(v.x, v.y, depth)
       end
     end
-    for _,b2 in ipairs(self.bodies) do
-      if b1 ~= b2 then
-        for _,p1 in ipairs(b1.primitives) do
+  end
+  collect(v1, v2, -1)
+  collect(v2, v1,  1)
+
+  if #points == 0 then points[1] = {Vec(px,py), Vec(dx,dy)} end
+  return points
+end
+
+function World:addShapeContacts(bodies, p1, p2, s1, s2)
+  local collide, dx,dy, px,py = s1:collidesWith(s2)
+  if not collide then return end
+  local restitution = math.max(p1.restitution, p2.restitution)
+  local friction = math.min(p1.friction, p2.friction)
+  for _,c in ipairs(contactPoints(s1, s2, dx,dy, px,py)) do
+    self.resolver:addContact(bodies, c[1], c[2], restitution, friction)
+  end
+end
+
+function World:checkCollisions(dt)
+  for i,b1 in ipairs(self.bodies) do
+    for _,p1 in ipairs(b1.primitives) do
+      for _,s1 in ipairs(p1.shapes) do
+        for _,p2 in ipairs(self.primitives) do
+          for _,s2 in ipairs(p2.shapes) do
+            self:addShapeContacts({b1,nil}, p1, p2, s1, s2)
+          end
+        end
+        for j = i+1, #self.bodies do
+          local b2 = self.bodies[j]
           for _,p2 in ipairs(b2.primitives) do
-            for _,s1 in ipairs(p1.shapes) do
-              for _,s2 in ipairs(p2.shapes) do
-                local collide, dx,dy, px,py = s1:collidesWith(s2)
-                if collide then
-                  self.resolver:addContact({b1,b2}, Vec(px,py), Vec(dx,dy), math.max(p1.restitution, p2.restitution), math.min(p1.friction, p2.friction))
-                end
-              end
+            for _,s2 in ipairs(p2.shapes) do
+              self:addShapeContacts({b1,b2}, p1, p2, s1, s2)
             end
           end
         end
