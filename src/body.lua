@@ -33,6 +33,9 @@ local Body = Kinematics:extend()
 
 function Body:init(world, kinematics)
   self:setKinematics(kinematics)
+
+  self:setDefault(world)
+
   self.nodes = {}
   self.areas = {}
   self.primitives = {}
@@ -46,9 +49,9 @@ function Body:init(world, kinematics)
   
   self.isAwake = true
   self.canSleep = true
-  self.motion = 0
-  
-  self:setDefault(world)
+  self.motion = self.resetMotion
+  self.sleepForce = Vec()
+  self.sleepTorque = 0
 end
 
 function Body:setDefault(world)
@@ -62,6 +65,8 @@ function Body:setDefault(world)
   self.resetMotion = world.resetMotion
   self.biasMotion = world.biasMotion
   self.biasIner = world.biasIner
+  self.wakeAcc = world.wakeAcc
+  self.wakeAng = world.wakeAng
 end
 
 function Body:setAwake()
@@ -73,6 +78,14 @@ function Body:setAsleep()
   self.isAwake = false
   self.vel = Vec()
   self.rot = 0
+  self.sleepForce = self.force
+  self.sleepTorque = self.torque
+end
+
+function Body:checkWake()
+  local dAcc = self.massInv * (self.force - self.sleepForce):len()
+  local dAng = self.inerInv * math.abs(self.torque - self.sleepTorque)
+  if dAcc > self.wakeAcc or dAng > self.wakeAng then self:setAwake() end
 end
 
 function Body:add(obj)
@@ -107,6 +120,7 @@ function Body:addLocalForce(force, point)
 end
 
 function Body:update(dt)
+  if not self.isAwake then self:checkWake() end
   if self.isAwake then self:updateMovement(dt) end
   self:updateKin(dt)
   self:clearForces()

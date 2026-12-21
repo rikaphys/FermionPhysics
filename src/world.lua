@@ -74,6 +74,9 @@ function World:setDefault()
   self.maxAng = 0.5/self.unit
   self.minVel = self.unit
   
+  self.wakeAcc = 0.5*self.unit
+  self.wakeAng = 0.5
+  
   self.material = {
     friction = 1,
     restitution = 0,
