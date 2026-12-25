@@ -85,22 +85,44 @@ function World:setDefault()
   }
 end
 
+function World:listFor(obj)
+  if obj.acc then return self.bodies
+  elseif obj.density then return self.primitives
+  elseif obj.shapes then return self.areas
+  else return self.nodes end
+end
+
 function World:add(obj,...)
   local arg = {...}
-  local tab
-  if obj.acc then tab = self.bodies
-  elseif obj.density then tab = self.primitives
-  elseif obj.shapes then tab = self.areas
-  else tab = self.nodes end
-  table.insert(tab, obj)
+  table.insert(self:listFor(obj), obj)
   obj.parent = self
+  if obj.shapes then obj:register(self.collider) end
   if obj.acc then
+    for _,a in ipairs(obj.areas) do a:register(self.collider) end
+    for _,p in ipairs(obj.primitives) do p:register(self.collider) end
     for _,n in ipairs(arg) do
       obj:add(n)
     end
     obj:calcMassIner()
   end
   return obj
+end
+
+function World:remove(obj)
+  local list = self:listFor(obj)
+  for i = #list, 1, -1 do
+    if list[i] == obj then table.remove(list, i) end
+  end
+  if obj.shapes then obj:unregister() end
+  if obj.acc then
+    for _,a in ipairs(obj.areas) do a:unregister() end
+    for _,p in ipairs(obj.primitives) do p:unregister() end
+  end
+  self.forces:removeActor(obj)
+  self.joints:removeActor(obj)
+  obj.parent = nil
+  -- anything resting on obj has lost its support
+  for _,b in ipairs(self.bodies) do b:setAwake() end
 end
 
 function World:addArea(size, rad, kinematics)

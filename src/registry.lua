@@ -37,8 +37,18 @@ function Registry:add(link, act1, act2)
 end
 
 function Registry:remove(link, act1, act2)
-  for i,v in ipairs(self.links) do
+  for i = #self.links, 1, -1 do
+    local v = self.links[i]
     if v.link==link and v.act1==act1 and v.act2==act2 then
+      table.remove(self.links,i)
+    end
+  end
+end
+
+function Registry:removeActor(act)
+  for i = #self.links, 1, -1 do
+    local v = self.links[i]
+    if v.act1==act or v.act2==act then
       table.remove(self.links,i)
     end
   end

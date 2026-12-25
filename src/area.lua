@@ -28,6 +28,8 @@ local Vec = require 'FermionPhysics.src.vec'
 local Class = require 'FermionPhysics.src.class'
 local Node = require 'FermionPhysics.src.node'
 local Kinematics = require 'FermionPhysics.src.kinematics'
+local Shapes = require 'FermionPhysics.HC.shapes'
+local newCircle, newPolygon = Shapes.newCircleShape, Shapes.newPolygonShape
 local Area = Kinematics:extend()
 
 function Area:init(shapes, nodes, kinematics)
@@ -69,6 +71,21 @@ function Area:setMaterial(material)
   self.color = material.color or {1,1,1,1}
 end
 
+function Area:register(collider)
+  if self.collider then return end
+  self.collider = collider
+  for _,s in ipairs(self.shapes) do collider:register(s) end
+end
+
+function Area:unregister()
+  if not self.collider then return end
+  for _,s in ipairs(self.shapes) do
+    self.collider:remove(s)
+    s.move, s.rotate, s.scale = nil, nil, nil
+  end
+  self.collider = nil
+end
+
 function Area:update(dt)
   self:updateKin(dt)
   for i,s in ipairs(self.shapes) do
@@ -105,7 +122,7 @@ end
 function Circle:setCircle(rad, kinematics)
   self.rad = rad
   self.size = 2*Vec(rad,rad)
-  self:setArea({world.collider:circle(0,0, rad)}, {}, kinematics)
+  self:setArea({newCircle(0,0, rad)}, {}, kinematics)
 end
 function Circle:calcArea()
   self.area = math.pi*self.rad^2
@@ -135,7 +152,7 @@ end
 function Rectangle:setRectangle(size, kinematics)
   self.size = size
   self.rad = 0
-  self:setArea({world.collider:polygon(0,0, size.x,0, size.x,size.y, 0,size.y)}, {}, kinematics)
+  self:setArea({newPolygon(0,0, size.x,0, size.x,size.y, 0,size.y)}, {}, kinematics)
 end
 
 local Stadium = Area:extend()
@@ -145,13 +162,13 @@ end
 function Stadium:setStadium(size, kinematics)
   self.size = size
   self.rad = math.min(size.x,size.y)/2
-  local shapes = {world.collider:circle(0,0, size.x/2)}
+  local shapes = {newCircle(0,0, size.x/2)}
   local nodes = {}
   if size.x<size.y then
     shapes = {
-      world.collider:polygon(0,0, size.x,0, size.x,size.y-size.x, 0,size.y-size.x),
-      world.collider:circle(0,0, size.x/2),
-      world.collider:circle(0,0, size.x/2)
+      newPolygon(0,0, size.x,0, size.x,size.y-size.x, 0,size.y-size.x),
+      newCircle(0,0, size.x/2),
+      newCircle(0,0, size.x/2)
     }
     nodes = {
       Node(Vec()),
@@ -160,9 +177,9 @@ function Stadium:setStadium(size, kinematics)
     }
   elseif size.x>size.y then
     shapes = {
-      world.collider:polygon(0,0, size.x-size.y,0, size.x-size.y,size.y, 0,size.y),
-      world.collider:circle(0,0, size.y/2),
-      world.collider:circle(0,0, size.y/2)
+      newPolygon(0,0, size.x-size.y,0, size.x-size.y,size.y, 0,size.y),
+      newCircle(0,0, size.y/2),
+      newCircle(0,0, size.y/2)
     }
     nodes = {
       Node(Vec()),
@@ -181,12 +198,12 @@ function RoundRect:setRoundRect(size, rad, kinematics)
   self.size = size
   self.rad = rad
   local shapes = {
-    world.collider:polygon(0,0, size.x-2*rad,0, size.x-2*rad,size.y, 0,size.y),
-    world.collider:polygon(0,0, size.x,0, size.x,size.y-2*rad, 0,size.y-2*rad),
-    world.collider:circle(0,0, rad),
-    world.collider:circle(0,0, rad),
-    world.collider:circle(0,0, rad),
-    world.collider:circle(0,0, rad)
+    newPolygon(0,0, size.x-2*rad,0, size.x-2*rad,size.y, 0,size.y),
+    newPolygon(0,0, size.x,0, size.x,size.y-2*rad, 0,size.y-2*rad),
+    newCircle(0,0, rad),
+    newCircle(0,0, rad),
+    newCircle(0,0, rad),
+    newCircle(0,0, rad)
   }
   local nodes = {
     Node(Vec()),
@@ -219,7 +236,7 @@ function Polygon:setPolygon(vertex, kinematics)
     table.insert(data, v.x)
     table.insert(data, v.y)
   end
-  self:setArea({world.collider:polygon(unpack(data))}, {}, kinematics)
+  self:setArea({newPolygon(unpack(data))}, {}, kinematics)
 end
 
 return {Area, Circle, Rectangle, Stadium, RoundRect, Polygon}

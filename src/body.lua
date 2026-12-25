@@ -67,6 +67,7 @@ function Body:setDefault(world)
   self.biasIner = world.biasIner
   self.wakeAcc = world.wakeAcc
   self.wakeAng = world.wakeAng
+  self.unit = world.unit
 end
 
 function Body:setAwake()
@@ -88,14 +89,28 @@ function Body:checkWake()
   if dAcc > self.wakeAcc or dAng > self.wakeAng then self:setAwake() end
 end
 
+function Body:listFor(obj)
+  if obj.density then return self.primitives
+  elseif obj.shapes then return self.areas
+  else return self.nodes end
+end
+
 function Body:add(obj)
-  local tab
-  if obj.density then tab = self.primitives
-  elseif obj.shapes then tab = self.areas
-  else tab = self.nodes end
-  table.insert(tab, obj)
+  table.insert(self:listFor(obj), obj)
   obj.parent = self
+  if obj.shapes and self.parent then obj:register(self.parent.collider) end
+  if obj.density then self:calcMassIner() end
   return obj
+end
+
+function Body:remove(obj)
+  local list = self:listFor(obj)
+  for i = #list, 1, -1 do
+    if list[i] == obj then table.remove(list, i) end
+  end
+  if obj.shapes then obj:unregister() end
+  obj.parent = nil
+  if obj.density then self:calcMassIner() end
 end
 
 function Body:calcMassIner()
@@ -104,10 +119,10 @@ function Body:calcMassIner()
   for _,p in ipairs(self.primitives) do
     p:calcIner()
     mass = mass + p.mass
-    iner = iner + p.iner/self.parent.biasIner
+    iner = iner + p.iner/self.biasIner
   end
-  self.massInv = self.parent.unit^2/mass
-  self.inerInv = self.parent.unit^2/iner
+  self.massInv = mass > 0 and self.unit^2/mass or 0
+  self.inerInv = iner > 0 and self.unit^2/iner or 0
 end
 
 function Body:addForce(force, point)
@@ -162,10 +177,6 @@ end
 function Body:draw(prim_mode, area_mode)
   for _,p in ipairs(self.primitives) do p:draw(prim_mode) end
   for _,a in ipairs(self.areas) do a:draw(area_mode) end
-  love.graphics.setColor({0,1,0})
-  --love.graphics.line(self.pos.x,self.pos.y, self.pos.x+10*self.ori.x,self.pos.y+10*self.ori.y)
-  --love.graphics.line(self.pos.x,self.pos.y, self.pos.x+10*self.ori:perpendicular().x,self.pos.y+10*self.ori:perpendicular().y)
-  love.graphics.setColor({1,1,1})
 end
 
 return Body
